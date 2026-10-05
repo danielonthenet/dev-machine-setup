@@ -57,7 +57,14 @@ function Setup-MacOSShortcuts {
             Set-ExecutionPolicy Bypass -Scope Process -Force
             Invoke-Expression (Invoke-WebRequest -Uri "https://raw.githubusercontent.com/rbreaves/kinto/master/install/windows.ps1" -UseBasicParsing).Content
             Write-Log "Kinto installation script executed"
-            Write-Host "Kinto installation complete. You may need to log out and back in for shortcuts to take effect." -ForegroundColor $Colors.Green
+            # Replace Kinto's UAC-prompting Startup launcher with an elevated logon task
+            . (Join-Path $SETUP_DIR "windows\kinto_task.ps1")
+            if (Register-KintoTask) {
+                Write-Log "SUCCESS: Kinto scheduled task registered"
+            } else {
+                Write-Log "WARNING: Could not register Kinto scheduled task" -Level "WARN"
+            }
+            Write-Host "Kinto installation complete." -ForegroundColor $Colors.Green
             $showIcon = Read-Host "Show Kinto icon in system tray at all times? [y/N]"
             if ($showIcon -match '^[Yy]$') {
                 Write-Host "Updating system tray to show Kinto icon..." -ForegroundColor $Colors.Blue
