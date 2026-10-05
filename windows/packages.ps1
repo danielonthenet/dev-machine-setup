@@ -40,7 +40,8 @@ $WINGET_ESSENTIAL = @(
     "Microsoft.WindowsTerminal",
     "Microsoft.PowerShell",
     "Notepad++.Notepad++",
-    "Joplin.Joplin"
+    "Joplin.Joplin",
+    "Google.GoogleDrive"
 )
 
 # Development tools via winget
@@ -74,7 +75,8 @@ $WINGET_MEDIA = @(
     "HandBrake.HandBrake",
     "OBSProject.OBSStudio",
     "DuongDieuPhap.ImageGlass",
-    "th-ch.YouTubeMusic"
+    "th-ch.YouTubeMusic",
+    "FxSound.FxSound"
 )
 
 # Utility applications via winget
@@ -109,8 +111,6 @@ $WINGET_DATABASE = @(
 
 # Essential packages via chocolatey (fallbacks)
 $CHOCO_ESSENTIAL = @(
-    # Most essentials are available on winget now
-    "googledrive"
 )
 
 # Development tools via chocolatey (fallbacks)
@@ -131,7 +131,6 @@ $CHOCO_MEDIA = @(
 
 # Utility applications via chocolatey (fallbacks)
 $CHOCO_UTILITY = @(
-    "advanced-ip-scanner"  # Not available on winget
 )
 
 # Cloud CLI tools via chocolatey (fallbacks)
