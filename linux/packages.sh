@@ -63,7 +63,6 @@ GUI_PACKAGES=(
 
 # NPM Global Packages
 NPM_PACKAGES=(
-    "@anthropic-ai/claude-code"
     "@google/gemini-cli"
     "reveal-md"
 )

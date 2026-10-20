@@ -66,7 +66,6 @@ DEV_PACKAGES=(
 
 # NPM Global Packages
 NPM_PACKAGES=(
-    "@anthropic-ai/claude-code"
     "reveal-md"
 )
 
@@ -78,6 +77,7 @@ PYTHON_PACKAGES=(
 
 # Essential GUI Applications
 ESSENTIAL_CASK_APPS=(
+    "codex"
     "visual-studio-code"
     "iterm2"
     "ghostty"

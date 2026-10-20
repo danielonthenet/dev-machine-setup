@@ -477,6 +477,51 @@ setup_agent_skills() {
 }
 
 # =============================================================================
+# AI CLIs and MCP servers
+# =============================================================================
+# Claude Code: native installer (recommended, self-updating). Codex: Homebrew
+# cask on macOS, standalone installer elsewhere. MCP servers come from
+# common/mcp/servers.json (public) plus custom-*/mcp/servers.json (gitignored,
+# backed up in Drive). Entries use Claude's format ({type,url,oauth?}); http
+# ones are mirrored into Codex. Existing servers are left alone. OAuth tokens
+# are never stored: run /mcp (Claude) or `codex mcp login <name>` afterwards.
+
+setup_ai_clis() {
+    if ! command -v claude >/dev/null 2>&1; then
+        dotfiles_log "📦 Installing Claude Code (native installer)..."
+        curl -fsSL https://claude.ai/install.sh | bash || dotfiles_log "⚠️  Claude Code install failed"
+    fi
+    if ! command -v codex >/dev/null 2>&1; then
+        dotfiles_log "📦 Installing Codex CLI..."
+        if [[ "$DOTFILES_OS" == "macos" ]] && command -v brew >/dev/null 2>&1; then
+            brew install --cask codex || dotfiles_log "⚠️  Codex install failed"
+        else
+            curl -fsSL https://chatgpt.com/codex/install.sh | sh || dotfiles_log "⚠️  Codex install failed"
+        fi
+    fi
+}
+
+setup_mcp_servers() {
+    command -v jq >/dev/null 2>&1 || { dotfiles_log "⚠️  jq missing; skipping MCP servers"; return 0; }
+    local f name entry url
+    for f in "$DOTFILES_DIR"/common/mcp/servers.json "$DOTFILES_DIR"/custom-*/mcp/servers.json; do
+        [[ -f "$f" ]] || continue
+        while IFS= read -r name; do
+            entry="$(jq -c --arg n "$name" '.[$n]' "$f")"
+            url="$(jq -r '.url // empty' <<<"$entry")"
+            if command -v claude >/dev/null 2>&1 && ! claude mcp get "$name" >/dev/null 2>&1; then
+                claude mcp add-json -s user "$name" "$entry" >/dev/null && dotfiles_log "✅ claude mcp: $name"
+            fi
+            # Written straight to config.toml: `codex mcp add` blocks on the OAuth browser login.
+            if [[ -n "$url" ]] && command -v codex >/dev/null 2>&1 && ! grep -q "^\[mcp_servers\.$name\]" "$HOME/.codex/config.toml" 2>/dev/null; then
+                mkdir -p "$HOME/.codex"
+                printf '\n[mcp_servers.%s]\nurl = "%s"\n' "$name" "$url" >> "$HOME/.codex/config.toml" && dotfiles_log "✅ codex mcp: $name"
+            fi
+        done < <(jq -r 'keys[]' "$f")
+    done
+}
+
+# =============================================================================
 # Global Agent Rules (commit/PR conventions)
 # =============================================================================
 # One AGENTS.md in the repo, symlinked for Claude (CLAUDE.md) and Codex. Claude
@@ -670,6 +715,8 @@ install_dotfiles() {
     setup_claude_hooks
     setup_agent_skills
     setup_agent_rules
+    setup_ai_clis
+    setup_mcp_servers
 
     # Generate ~/.gitconfig from platform-specific template
     generate_gitconfig
@@ -716,6 +763,11 @@ main() {
             setup_agent_skills
             setup_agent_rules
             ;;
+        "mcp")
+            setup_dotfiles_environment
+            setup_ai_clis
+            setup_mcp_servers
+            ;;
         "--help"|"-h"|"help")
             show_help
             ;;
@@ -738,6 +790,7 @@ Commands:
     validate    Validate existing dotfiles installation
     backup      Backup existing configuration files
     skills      Reconcile Agent Skills into ~/.agents/skills/ (Claude/Codex/Gemini)
+    mcp         Install Claude Code/Codex if missing and sync MCP servers from mcp/servers.json
     help        Show this help message
 
 Examples:
