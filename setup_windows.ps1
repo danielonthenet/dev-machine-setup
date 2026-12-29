@@ -48,6 +48,24 @@ function Show-Welcome {
 # Prompt to setup macOS-style keyboard shortcuts (Kinto)
 function Setup-MacOSShortcuts {
     Write-Host ""
+    . (Join-Path $SETUP_DIR "windows\kinto_task.ps1")
+    if (Test-KintoInstalled) {
+        Write-Host "Kinto is already installed. Current status:" -ForegroundColor $Colors.Yellow
+        $healthy = Test-KintoSetup
+        $prompt = if ($healthy) { "Re-register the Kinto startup task anyway? [y/N]" } else { "Repair Kinto startup (re-register elevated logon task)? [Y/n]" }
+        $repair = Read-Host $prompt
+        if (($healthy -and $repair -match '^[Yy]$') -or (-not $healthy -and $repair -notmatch '^[Nn]$')) {
+            if (Register-KintoTask) {
+                Write-Log "SUCCESS: Kinto scheduled task re-registered"
+            } else {
+                Write-Log "WARNING: Could not re-register Kinto scheduled task" -Level "WARN"
+            }
+        }
+        $reinstall = Read-Host "Reinstall Kinto from scratch? [y/N]"
+        if ($reinstall -notmatch '^[Yy]$') {
+            return
+        }
+    }
     Write-Host "Would you like to setup macOS-style keyboard shortcuts on Windows using Kinto?" -ForegroundColor $Colors.Yellow
     $response = Read-Host "Type 'y' to install, or any other key to skip"
     if ($response -match '^[Yy]$') {
@@ -58,7 +76,6 @@ function Setup-MacOSShortcuts {
             Invoke-Expression (Invoke-WebRequest -Uri "https://raw.githubusercontent.com/rbreaves/kinto/master/install/windows.ps1" -UseBasicParsing).Content
             Write-Log "Kinto installation script executed"
             # Replace Kinto's UAC-prompting Startup launcher with an elevated logon task
-            . (Join-Path $SETUP_DIR "windows\kinto_task.ps1")
             if (Register-KintoTask) {
                 Write-Log "SUCCESS: Kinto scheduled task registered"
             } else {

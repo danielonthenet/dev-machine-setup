@@ -131,6 +131,15 @@ try {
     Write-Host "⚪ WSL not installed (will be configured)" -ForegroundColor $Colors.Yellow
 }
 
+# Test 7: Check Kinto (macOS-style shortcuts) startup
+Write-Host "`nTest 7: Checking Kinto (macOS-style shortcuts)..." -ForegroundColor $Colors.Yellow
+. (Join-Path $SETUP_DIR "windows\kinto_task.ps1")
+if (Test-KintoInstalled) {
+    $null = Test-KintoSetup
+} else {
+    Write-Host "⚪ Kinto not installed (optional, setup option 6)" -ForegroundColor $Colors.Yellow
+}
+
 # Summary
 Write-Host "`n🎯 Test Summary" -ForegroundColor $Colors.Blue
 Write-Host "===============" -ForegroundColor $Colors.Blue

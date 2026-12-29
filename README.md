@@ -243,6 +243,15 @@ When you enable macOS-style keyboard shortcuts with Kinto, you get familiar macO
 
 These shortcuts work across most Windows applications, browsers, and editors, making it easier for Mac users to transition and maintain productivity. Some shortcuts may depend on the application and Kinto's configuration.
 
+Kinto is started at logon by an elevated scheduled task (`Kinto`) rather than Kinto's own UAC-prompting Startup script. If shortcuts stop working (e.g. after a reboot):
+
+```powershell
+.\windows\kinto_task.ps1 -Check   # diagnose (no admin needed)
+.\windows\kinto_task.ps1          # repair (from an elevated PowerShell)
+```
+
+Re-running `setup_windows.ps1` option 6 on a machine with Kinto already installed also offers this repair without reinstalling.
+
 For complete command reference, see [QUICK_REFERENCE.md](QUICK_REFERENCE.md)
 
 ## Manual Installation
