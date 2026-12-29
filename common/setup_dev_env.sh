@@ -282,8 +282,11 @@ setup_java() {
     if command -v sdk &> /dev/null; then
         if ! sdkman_has_java_installation; then
             log "Installing latest Java LTS (Eclipse Temurin)..."
-            # Install latest Temurin LTS (currently 21 is LTS)
-            sdk install java 21-tem <<< "Y" || sdk install java 21-tem
+            # SDKMAN's default Java is the latest Temurin LTS
+            if ! sdk install java < /dev/null; then
+                log "⚠️  Java installation failed"
+                return 1
+            fi
             
             log "✅ Java installed successfully"
         else

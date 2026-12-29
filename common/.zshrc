@@ -156,7 +156,8 @@ setopt GLOB_STAR_SHORT 2>/dev/null
 
 # Auto-discover and source custom-* directory configs
 # This allows for custom-work, custom-company1, custom-company2, etc.
-for custom_dir in "$DOTFILES_DIR"/custom-*/; do
+# (N) = expand to nothing when no custom-* directory exists, instead of erroring
+for custom_dir in "$DOTFILES_DIR"/custom-*/(N); do
     if [[ -d "$custom_dir" ]]; then
         [[ -f "$custom_dir/functions.sh" ]] && source "$custom_dir/functions.sh"
         [[ -f "$custom_dir/aliases.sh" ]] && source "$custom_dir/aliases.sh"

@@ -9,6 +9,12 @@ if [[ -d "$HOME/.rbenv" ]]; then
     # for automatic version switching via shims
 fi
 
+# Initialize pyenv shims immediately (similar to rbenv)
+# so python/pip resolve before pyenv itself is first called
+if [[ -d "$HOME/.pyenv" ]]; then
+    export PATH="$HOME/.pyenv/shims:$PATH"
+fi
+
 # Initialize goenv shims immediately (similar to rbenv)
 # goenv needs shims in PATH for automatic version switching
 if [[ -d "$HOME/.goenv" ]]; then

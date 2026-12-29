@@ -302,7 +302,17 @@ install_hashicorp_tools() {
     if ! command -v terraform >/dev/null 2>&1 || ! command -v consul >/dev/null 2>&1 || ! command -v vault >/dev/null 2>&1; then
         echo "Adding HashiCorp repository..."
         # Download and install the HashiCorp GPG key (modern method)
-        wget -O- https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+        # Only replace the keyring once the key has downloaded and parsed
+        local hashicorp_key
+        hashicorp_key=$(mktemp -d)
+        if curl -fsSL --retry 3 https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o "$hashicorp_key/key.gpg" && [[ -s "$hashicorp_key/key.gpg" ]]; then
+            sudo install -m 0644 "$hashicorp_key/key.gpg" /usr/share/keyrings/hashicorp-archive-keyring.gpg
+            rm -rf "$hashicorp_key"
+        else
+            rm -rf "$hashicorp_key"
+            echo "⚠️  Could not download the HashiCorp signing key, skipping HashiCorp tools"
+            return 1
+        fi
         # Add the HashiCorp repository with signed-by option
         echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
         sudo apt-get update
@@ -357,16 +367,22 @@ install_terraform_validation_tools() {
     if ! command -v tflint >/dev/null 2>&1; then
         echo "Installing tflint..."
         
-        # Get the latest version of tflint
-        TFLINT_VERSION=$(curl -s https://api.github.com/repos/terraform-linters/tflint/releases/latest | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-        
-        if [[ -z "$TFLINT_VERSION" ]]; then
-            echo "⚠️  Could not determine latest tflint version, using fallback"
-            TFLINT_VERSION="v0.50.3"
-        fi
-        
-        # Download and install tflint
-        curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+        # Install the official release binary, verified against its checksums
+        local tflint_arch="amd64"
+        [[ "$(uname -m)" == "aarch64" ]] && tflint_arch="arm64"
+        local tflint_zip="tflint_linux_${tflint_arch}.zip"
+        local tflint_url="https://github.com/terraform-linters/tflint/releases/latest/download"
+        local tflint_dir
+        tflint_dir=$(mktemp -d)
+        (
+            cd "$tflint_dir" &&
+            curl -fsSLO --retry 3 "$tflint_url/$tflint_zip" &&
+            curl -fsSLO --retry 3 "$tflint_url/checksums.txt" &&
+            sha256sum --ignore-missing -c checksums.txt &&
+            unzip -q "$tflint_zip" tflint &&
+            sudo install -m 0755 tflint /usr/local/bin/tflint
+        )
+        rm -rf "$tflint_dir"
         
         # Verify installation
         if command -v tflint >/dev/null 2>&1; then
@@ -378,25 +394,15 @@ install_terraform_validation_tools() {
         echo "✅ tflint already installed"
     fi
     
-    # Install checkov via pip3
+    # Install checkov via pipx (Ubuntu blocks pip installs into the system Python)
     if ! command -v checkov >/dev/null 2>&1; then
         echo "Installing checkov..."
         
-        # Ensure pip3 is available
-        if ! command -v pip3 >/dev/null 2>&1; then
-            echo "Installing python3-pip..."
-            sudo apt update && sudo apt install -y python3-pip
+        if ! command -v pipx >/dev/null 2>&1; then
+            sudo apt update && sudo apt install -y pipx
         fi
-        
-        # Install checkov
-        pip3 install --user checkov
-        
-        # Add ~/.local/bin to PATH if not already there (where pip3 --user installs)
-        if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
-            echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
-            echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc 2>/dev/null || true
-            export PATH="$HOME/.local/bin:$PATH"
-        fi
+        pipx install checkov
+        export PATH="$HOME/.local/bin:$PATH"
         
         # Verify installation
         if command -v checkov >/dev/null 2>&1; then
