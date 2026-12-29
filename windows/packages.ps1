@@ -5,27 +5,86 @@
 # HELPER FUNCTIONS
 # =============================================================================
 
+# Apps that can be installed in ways winget does not list under their package ID
+$WINGET_ALT_DETECTION = @{
+    "Microsoft.PowerToys" = { Test-Path "$env:LOCALAPPDATA\PowerToys\PowerToys.exe" }  # per-user install
+    "GIMP.GIMP" = { [bool](Get-AppxPackage -Name "GIMP.*") }                           # Microsoft Store install
+}
+
+# Never upgraded automatically: the first four would close the running shell or
+# Kinto (which runs on AutoHotkey), and Helm majors can break existing charts.
+$WINGET_MANUAL_UPGRADE = @(
+    "Git.Git",
+    "Microsoft.PowerShell",
+    "Microsoft.WindowsTerminal",
+    "AutoHotkey.AutoHotkey",
+    "Helm.Helm"
+)
+
+# winget exit codes
+$WINGET_NO_UPGRADE = -1978335189         # 0x8A15002B: already up to date
+$WINGET_USER_SCOPE_AS_ADMIN = -1978335107 # 0x8A15007D: per-user package, elevated shell
+
 # Function to check if a winget package is installed
 function Test-WingetPackageInstalled {
     param([string]$PackageId)
-    try {
-        $result = winget list --id $PackageId -e 2>$null
-        return ($result -and $result -match $PackageId)
-    }
-    catch {
-        return $false
-    }
+    # Use the exit code: matching the output as a regex breaks on IDs like Notepad++
+    winget list --id $PackageId -e --accept-source-agreements --disable-interactivity *> $null
+    if ($LASTEXITCODE -eq 0) { return $true }
+    if ($WINGET_ALT_DETECTION.ContainsKey($PackageId)) { return [bool](& $WINGET_ALT_DETECTION[$PackageId]) }
+    return $false
 }
 
 # Function to check if a chocolatey package is installed
 function Test-ChocoPackageInstalled {
     param([string]$PackageName)
-    try {
-        $result = choco list --local-only $PackageName --exact 2>$null
-        return ($result -and $result -match $PackageName -and $result -notmatch "0 packages installed")
+    # Chocolatey 2 lists local packages only and rejects --local-only
+    $result = choco list $PackageName --exact --limit-output 2>$null
+    return [bool]($result | Where-Object { $_ -like "$PackageName|*" })
+}
+
+# Install winget packages, or upgrade the ones already installed
+function Install-WingetPackages {
+    param([string[]]$Packages)
+    $wingetArgs = @("-e", "--silent", "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity")
+    foreach ($package in $Packages) {
+        if (-not (Test-WingetPackageInstalled $package)) {
+            Write-Host "Installing $package via winget..." -ForegroundColor Yellow
+            winget install --id $package @wingetArgs | Out-Host
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "SUCCESS: $package installed" -ForegroundColor Green
+            } else {
+                Write-Host "ERROR: Failed to install $package (winget exit code $LASTEXITCODE)" -ForegroundColor Red
+            }
+        } elseif ($WINGET_MANUAL_UPGRADE -contains $package) {
+            Write-Host "$package is installed; upgrade it yourself with: winget upgrade --id $package" -ForegroundColor Yellow
+        } else {
+            Write-Host "$package is installed, checking for upgrades..." -ForegroundColor Yellow
+            winget upgrade --id $package @wingetArgs | Out-Host
+            switch ($LASTEXITCODE) {
+                0 { Write-Host "SUCCESS: $package upgraded" -ForegroundColor Green }
+                $WINGET_NO_UPGRADE { Write-Host "$package is up to date" -ForegroundColor Green }
+                $WINGET_USER_SCOPE_AS_ADMIN {
+                    Write-Host "NOTICE: $package is a per-user install. From a non-admin terminal run: winget upgrade --id $package" -ForegroundColor Yellow
+                }
+                default { Write-Host "WARNING: Could not upgrade $package (winget exit code $LASTEXITCODE)" -ForegroundColor Yellow }
+            }
+        }
     }
-    catch {
-        return $false
+}
+
+# Install chocolatey packages, or upgrade the ones already installed
+function Install-ChocoPackages {
+    param([string[]]$Packages)
+    foreach ($package in $Packages) {
+        # "choco upgrade" also installs packages that are missing
+        Write-Host "Installing or upgrading $package via chocolatey..." -ForegroundColor Yellow
+        choco upgrade $package -y --no-progress --ignore-checksums | Out-Host
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "SUCCESS: $package is installed and up to date" -ForegroundColor Green
+        } else {
+            Write-Host "ERROR: Failed to install or upgrade $package (choco exit code $LASTEXITCODE)" -ForegroundColor Red
+        }
     }
 }
 
@@ -54,9 +113,8 @@ $WINGET_DEV = @(
     "Bruno.Bruno",
     "GitHub.GitHubDesktop",
     "PuTTY.PuTTY",
-    "Microsoft.OpenSSH.Beta",
-    "Noovolari.Leapp",
-    "Headlamp-K8s.Headlamp",
+    "Microsoft.OpenSSH.Preview",
+    "Headlamp.Headlamp",
     "Freelensapp.Freelens"
 )
 
@@ -101,7 +159,7 @@ $WINGET_CLOUD = @(
 
 # Database tools via winget
 $WINGET_DATABASE = @(
-    "PostgreSQL.PostgreSQL"
+    "PostgreSQL.PostgreSQL.18"
 )
 
 # =============================================================================
@@ -154,323 +212,57 @@ $CLI_TOOLS_CHOCO = @(
 # Function to install essential packages
 function Install-EssentialPackages {
     Write-Host "Installing essential packages..." -ForegroundColor Cyan
-    
-    # Install Git for Windows first (includes Git Credential Manager)
-    Write-Host "Installing Git for Windows with Credential Manager..." -ForegroundColor Yellow
-    try {
-        if (Test-WingetPackageInstalled "Git.Git") {
-            Write-Host "Git for Windows is already installed" -ForegroundColor Yellow
-        } else {
-            winget install --id=Git.Git -e --accept-source-agreements --accept-package-agreements
-            if (Test-WingetPackageInstalled "Git.Git") {
-                Write-Host "SUCCESS: Git for Windows installed successfully" -ForegroundColor Green
-                
-                # Verify Git Credential Manager is included
-                Start-Sleep -Seconds 2  # Allow time for PATH refresh
-                if (Get-Command git-credential-manager -ErrorAction SilentlyContinue) {
-                    Write-Host "SUCCESS: Git Credential Manager is available" -ForegroundColor Green
-                } else {
-                    Write-Host "INFO: Git Credential Manager may need PATH refresh" -ForegroundColor Yellow
-                }
-            } else {
-                throw "Git installation validation failed"
-            }
-        }
-    }
-    catch {
-        Write-Host "ERROR: Failed to install Git for Windows" -ForegroundColor Red
-        Write-Host $_.Exception.Message -ForegroundColor Red
-    }
-    
-    # Install winget essential packages
-    foreach ($package in $WINGET_ESSENTIAL) {
-        if (Test-WingetPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via winget..." -ForegroundColor Yellow
-            try {
-                winget install --id=$package -e --accept-source-agreements --accept-package-agreements
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
-    
-    # Install chocolatey essential packages (fallbacks)
-    foreach ($package in $CHOCO_ESSENTIAL) {
-        if (Test-ChocoPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via chocolatey..." -ForegroundColor Yellow
-            try {
-                choco install $package -y --no-progress --ignore-checksums
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
+    # Git for Windows first (includes Git Credential Manager)
+    Install-WingetPackages (@("Git.Git") + $WINGET_ESSENTIAL)
+    Install-ChocoPackages $CHOCO_ESSENTIAL
 }
 
 # Function to install development packages
 function Install-DevPackages {
     Write-Host "Installing development packages..." -ForegroundColor Cyan
-    
-    # Install winget dev packages
-    foreach ($package in $WINGET_DEV) {
-        if (Test-WingetPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via winget..." -ForegroundColor Yellow
-            try {
-                winget install --id=$package -e --accept-source-agreements --accept-package-agreements
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
-    
-    # Install chocolatey dev packages (fallbacks)
-    foreach ($package in $CHOCO_DEV) {
-        if (Test-ChocoPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via chocolatey..." -ForegroundColor Yellow
-            try {
-                choco install $package -y --no-progress --ignore-checksums
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
+    Install-WingetPackages $WINGET_DEV
+    Install-ChocoPackages $CHOCO_DEV
 }
 
-# Function to install communication packages  
+# Function to install communication packages
 function Install-CommPackages {
     Write-Host "Installing communication packages..." -ForegroundColor Cyan
-    
-    # Install winget comm packages
-    foreach ($package in $WINGET_COMM) {
-        if (Test-WingetPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via winget..." -ForegroundColor Yellow
-            try {
-                winget install --id=$package -e --accept-source-agreements --accept-package-agreements
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
-    
-    # Install chocolatey comm packages (fallbacks)
-    foreach ($package in $CHOCO_COMM) {
-        if (Test-ChocoPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via chocolatey..." -ForegroundColor Yellow
-            try {
-                choco install $package -y --no-progress --ignore-checksums
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
+    Install-WingetPackages $WINGET_COMM
+    Install-ChocoPackages $CHOCO_COMM
 }
 
 # Function to install media packages
 function Install-MediaPackages {
     Write-Host "Installing media packages..." -ForegroundColor Cyan
-    
-    # Install winget media packages
-    foreach ($package in $WINGET_MEDIA) {
-        if (Test-WingetPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via winget..." -ForegroundColor Yellow
-            try {
-                winget install --id=$package -e --accept-source-agreements --accept-package-agreements
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
-    
-    # Install chocolatey media packages (fallbacks)
-    foreach ($package in $CHOCO_MEDIA) {
-        if (Test-ChocoPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via chocolatey..." -ForegroundColor Yellow
-            try {
-                choco install $package -y --no-progress --ignore-checksums
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
+    Install-WingetPackages $WINGET_MEDIA
+    Install-ChocoPackages $CHOCO_MEDIA
 }
 
 # Function to install utility packages
 function Install-UtilityPackages {
     Write-Host "Installing utility packages..." -ForegroundColor Cyan
-    
-    # Install winget utility packages
-    foreach ($package in $WINGET_UTILITY) {
-        if (Test-WingetPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via winget..." -ForegroundColor Yellow
-            try {
-                winget install --id=$package -e --accept-source-agreements --accept-package-agreements
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
-    
-    # Install chocolatey utility packages (fallbacks)
-    foreach ($package in $CHOCO_UTILITY) {
-        if (Test-ChocoPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via chocolatey..." -ForegroundColor Yellow
-            try {
-                choco install $package -y --no-progress --ignore-checksums
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
+    Install-WingetPackages $WINGET_UTILITY
+    Install-ChocoPackages $CHOCO_UTILITY
 }
 
 # Function to install cloud packages
 function Install-CloudPackages {
     Write-Host "Installing cloud CLI tools..." -ForegroundColor Cyan
-
-    # Install winget cloud packages
-    foreach ($package in $WINGET_CLOUD) {
-        if (Test-WingetPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via winget..." -ForegroundColor Yellow
-            try {
-                winget install --id=$package -e --accept-source-agreements --accept-package-agreements
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
-
-    # Install chocolatey cloud packages (fallbacks)
-    foreach ($package in $CHOCO_CLOUD) {
-        if (Test-ChocoPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via chocolatey..." -ForegroundColor Yellow
-            try {
-                choco install $package -y --no-progress --ignore-checksums
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
+    Install-WingetPackages $WINGET_CLOUD
+    Install-ChocoPackages $CHOCO_CLOUD
 }
 
 # Function to install database packages
 function Install-DatabasePackages {
     Write-Host "Installing database tools..." -ForegroundColor Cyan
-
-    # Install winget database packages
-    foreach ($package in $WINGET_DATABASE) {
-        if (Test-WingetPackageInstalled $package) {
-            Write-Host "$package is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $package via winget..." -ForegroundColor Yellow
-            try {
-                winget install --id=$package -e --accept-source-agreements --accept-package-agreements
-                Write-Host "SUCCESS: $package installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $package" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
+    Install-WingetPackages $WINGET_DATABASE
 }
 
 # Function to install modern CLI tools
 function Install-CLITools {
     Write-Host "Installing modern CLI tools..." -ForegroundColor Cyan
-    
-    # Install CLI tools via winget
-    foreach ($tool in $CLI_TOOLS_WINGET.GetEnumerator()) {
-        if (Test-WingetPackageInstalled $tool.Value) {
-            Write-Host "$($tool.Key) is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $($tool.Key) via winget..." -ForegroundColor Yellow
-            try {
-                winget install --id=$($tool.Value) -e --accept-source-agreements --accept-package-agreements
-                Write-Host "SUCCESS: $($tool.Key) installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $($tool.Key)" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
-    
-    # Install remaining CLI tools via chocolatey
-    foreach ($tool in $CLI_TOOLS_CHOCO) {
-        if (Test-ChocoPackageInstalled $tool) {
-            Write-Host "$tool is already installed" -ForegroundColor Yellow
-        } else {
-            Write-Host "Installing $tool via chocolatey..." -ForegroundColor Yellow
-            try {
-                choco install $tool -y --no-progress --ignore-checksums
-                Write-Host "SUCCESS: $tool installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Host "ERROR: Failed to install $tool" -ForegroundColor Red
-                Write-Host $_.Exception.Message -ForegroundColor Red
-            }
-        }
-    }
+    Install-WingetPackages @($CLI_TOOLS_WINGET.Values)
+    Install-ChocoPackages $CLI_TOOLS_CHOCO
 }
 
 # Function for interactive package selection

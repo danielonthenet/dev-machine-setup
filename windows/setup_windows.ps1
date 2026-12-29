@@ -3,23 +3,25 @@
 
 # Windows-specific exports and environment variables
 $WindowsExports = @{
-    "EDITOR" = if (Get-Command code -ErrorAction SilentlyContinue) { "code" } else { "notepad" }
+    "EDITOR" = if (Get-Command code -ErrorAction SilentlyContinue) { "code --wait" } else { "notepad" }
     "BROWSER" = "chrome"
     "TERMINAL" = "wt"  # Windows Terminal
 }
 
-# Windows-specific aliases
-$WindowsAliases = @{
-    "ll" = "Get-ChildItem -Force"
-    "la" = "Get-ChildItem -Force -Hidden"
+# Windows-specific aliases (an alias can only point at a single command)
+$WindowsAliases = [ordered]@{
     "open" = "Invoke-Item"
     "which" = "Get-Command"
     "grep" = "Select-String"
-    "find" = "Get-ChildItem -Recurse -Name"
-    "ps" = "Get-Process"
-    "kill" = "Stop-Process"
-    "top" = "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10"
-    "df" = "Get-WmiObject -Class Win32_LogicalDisk | Select-Object DeviceID, @{Name='Size(GB)';Expression={[math]::Round($_.Size/1GB,2)}}, @{Name='FreeSpace(GB)';Expression={[math]::Round($_.FreeSpace/1GB,2)}}"
+}
+
+# Shortcuts that need arguments or pipelines, written to the profile as functions
+$WindowsFunctions = [ordered]@{
+    "ll" = 'Get-ChildItem -Force @args'
+    "la" = 'Get-ChildItem -Force -Hidden @args'
+    "find" = 'Get-ChildItem -Recurse -Name @args'
+    "top" = 'Get-Process | Sort-Object CPU -Descending | Select-Object -First 10'
+    "df" = 'Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID, @{Name="Size(GB)";Expression={[math]::Round($_.Size/1GB,2)}}, @{Name="FreeSpace(GB)";Expression={[math]::Round($_.FreeSpace/1GB,2)}}'
 }
 
 # Function to set Windows environment variables
@@ -84,7 +86,10 @@ if (Get-Module -ListAvailable -Name PSReadLine) {
 
 # Set aliases
 $(foreach ($alias in $WindowsAliases.GetEnumerator()) {
-    "Set-Alias -Name '$($alias.Key)' -Value '$($alias.Value)'"
+    "Set-Alias -Name '$($alias.Key)' -Value '$($alias.Value)'`n"
+})
+$(foreach ($function in $WindowsFunctions.GetEnumerator()) {
+    "function $($function.Key) { $($function.Value) }`n"
 })
 
 # Useful functions

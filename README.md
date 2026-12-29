@@ -108,7 +108,7 @@ Leapp provides secure, temporary AWS credential management with support for mult
 - CLI: Architecture-specific installation (Intel/ARM64) via Homebrew
 
 **Windows + WSL:**
-- Desktop app: Installed on Windows via winget (`Noovolari.Leapp`)
+- Desktop app: Manual installation on Windows from [Leapp releases](https://www.leapp.cloud/releases) (no longer on winget)
 - CLI: Installed in WSL via Homebrew/Linuxbrew
 - The Windows desktop app handles authentication for both Windows and WSL environments
 
