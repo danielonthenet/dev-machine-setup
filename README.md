@@ -333,6 +333,25 @@ dev-machine-setup/
 
 This pattern keeps your fork clean and makes it easy to maintain both personal and work configurations.
 
+## Personal Machine Notes (Windows)
+
+Keep troubleshooting notes for each PC model in your own Google Drive and look them up when needed. Nothing personal goes in this repo.
+
+```
+My Drive/Dev-Configs/Personal/machines/
+└── contoso-book-15/      # PC model, lowercase with dashes
+    ├── README.md         # Your notes
+    └── diagnose.ps1      # Optional health check
+```
+
+```powershell
+.\windows\machine_notes.ps1             # Show where this PC's notes are
+.\windows\machine_notes.ps1 -Open       # Open them
+.\windows\machine_notes.ps1 -Diagnose   # Run the health check
+```
+
+If Google Drive for Desktop has no notes for the PC, the script falls back to `.personal/machines/` in this repo (gitignored, not backed up) and says so. For a Drive folder in a custom location, use `-NotesRoot` or set `DEV_MACHINE_NOTES_ROOT`.
+
 ## Troubleshooting
 
 **Commands not found?**
