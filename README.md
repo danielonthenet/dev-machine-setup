@@ -252,6 +252,8 @@ Kinto is started at logon by an elevated scheduled task (`Kinto`) rather than Ki
 
 Re-running `setup_windows.ps1` option 6 on a machine with Kinto already installed also offers this repair without reinstalling.
 
+The repair also patches Kinto's Cmd+K in Windows Terminal: upstream Kinto types the bash command `clear && printf '\e[3J'`, which errors in Windows PowerShell 5.1 and cmd. It now sends Windows Terminal's built-in Clear Buffer (Ctrl+Shift+K), which works in every shell. A backup of the original is kept at `~\.kinto\kinto.ahk.bak`.
+
 For complete command reference, see [QUICK_REFERENCE.md](QUICK_REFERENCE.md)
 
 ## Manual Installation

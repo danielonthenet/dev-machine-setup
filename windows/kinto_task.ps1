@@ -30,6 +30,44 @@ function Get-KintoKeyboardType {
     return "win"
 }
 
+# Kinto maps Cmd+K in terminals to typing "clear && printf '\e[3J'", a bash
+# command that errors in Windows PowerShell 5.1 and cmd. Windows Terminal runs
+# all of those, so there send its built-in Clear Buffer shortcut (Ctrl+Shift+K,
+# a Windows Terminal default) instead, which works whatever shell is running.
+$KINTO_CLEAR_ORIGINAL = "        ^k::Send clear && printf '\e[3J'{Enter}"
+$KINTO_CLEAR_PATCHED = @"
+        ^k::  ; patched by dev-machine-setup: Windows Terminal Clear Buffer
+            if WinActive("ahk_exe WindowsTerminal.exe")
+                Send ^+k
+            else
+                Send clear && printf '\e[3J'{Enter}
+            return
+"@ -replace "`r?`n", "`r`n"
+
+function Test-KintoTerminalClearPatched {
+    return (Test-Path $KINTO_SCRIPT) -and ([IO.File]::ReadAllText($KINTO_SCRIPT, [Text.Encoding]::GetEncoding(28591)).Contains($KINTO_CLEAR_PATCHED))
+}
+
+# Returns $true if kinto.ahk is patched (now or already). Kinto must be restarted
+# to pick up a change; Register-KintoTask does that.
+function Set-KintoTerminalClear {
+    # kinto.ahk has no BOM and non-ASCII bytes (AutoHotkey v1 reads it as ANSI);
+    # Latin-1 maps bytes 1:1, so every byte outside the replaced line is kept.
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    $text = [IO.File]::ReadAllText($KINTO_SCRIPT, $latin1)
+    if ($text.Contains($KINTO_CLEAR_PATCHED)) { return $true }
+    $index = $text.IndexOf($KINTO_CLEAR_ORIGINAL + "`r`n")
+    if ($index -lt 0 -or $text.IndexOf($KINTO_CLEAR_ORIGINAL + "`r`n", $index + 1) -ge 0) {
+        Write-Host "WARNING: Kinto's Cmd+K terminal line not found exactly once; leaving kinto.ahk unchanged" -ForegroundColor Yellow
+        return $false
+    }
+    Copy-Item $KINTO_SCRIPT "$KINTO_SCRIPT.bak" -Force
+    $text = $text.Remove($index, $KINTO_CLEAR_ORIGINAL.Length).Insert($index, $KINTO_CLEAR_PATCHED)
+    [IO.File]::WriteAllText($KINTO_SCRIPT, $text, $latin1)
+    Write-Host "Patched Kinto Cmd+K to use Windows Terminal's Clear Buffer (backup: $KINTO_SCRIPT.bak)" -ForegroundColor Green
+    return $true
+}
+
 function Register-KintoTask {
     $startupVbs = Join-Path ([Environment]::GetFolderPath("Startup")) "kinto-start.vbs"
 
@@ -37,6 +75,9 @@ function Register-KintoTask {
         Write-Host "ERROR: Kinto or AutoHotkey v1 not found ($KINTO_AHK_EXE, $KINTO_SCRIPT)" -ForegroundColor Red
         return $false
     }
+
+    # Apply config tweaks before (re)starting Kinto so it loads them; not fatal
+    $null = Set-KintoTerminalClear
 
     $user = "$env:USERDOMAIN\$env:USERNAME"
     $action = New-ScheduledTaskAction -Execute $KINTO_AHK_EXE -Argument "`"$KINTO_SCRIPT`" $(Get-KintoKeyboardType)" -WorkingDirectory (Split-Path $KINTO_SCRIPT)
@@ -135,6 +176,7 @@ function Test-KintoSetup {
 
     $ok = (Report (Test-Path $KINTO_AHK_EXE) "AutoHotkey v1 installed ($KINTO_AHK_EXE)") -and $ok
     $ok = (Report (Test-Path $KINTO_SCRIPT) "Kinto script present ($KINTO_SCRIPT)") -and $ok
+    $ok = (Report (Test-KintoTerminalClearPatched) "Cmd+K in Windows Terminal uses Clear Buffer (works in any shell)") -and $ok
 
     $task = Get-ScheduledTask -TaskName $KINTO_TASK_NAME -ErrorAction SilentlyContinue
     $ok = (Report ([bool]$task) "Scheduled task '$KINTO_TASK_NAME' exists") -and $ok
