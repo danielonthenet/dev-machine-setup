@@ -88,6 +88,7 @@ ESSENTIAL_CASK_APPS=(
     "the-unarchiver"
     "joplin"
     "google-drive"
+    "claude"
     "itsycal"
     "raycast"
     "shottr"

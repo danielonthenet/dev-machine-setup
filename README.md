@@ -32,6 +32,10 @@ Set-ExecutionPolicy Bypass -Scope Process -Force; iex ((New-Object System.Net.We
 - Kubernetes: kubectl, helm, kubeconform (manifest validation)
 - YAML tools: yq (processor), yamale (schema validator)
 
+**Claude Desktop:**
+- macOS (Homebrew cask), Windows (winget), and desktop Ubuntu/Debian (apt, beta; "Everything" or custom GUI option)
+- On WSL, use the Windows app; the Linux setup skips it there
+
 **AWS Authentication:**
 - Leapp desktop app and CLI for secure AWS credential management
 - Supports IAM users, federated roles, and AWS SSO

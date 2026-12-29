@@ -100,7 +100,8 @@ $WINGET_ESSENTIAL = @(
     "Microsoft.PowerShell",
     "Notepad++.Notepad++",
     "Joplin.Joplin",
-    "Google.GoogleDrive"
+    "Google.GoogleDrive",
+    "Anthropic.Claude"
 )
 
 # Development tools via winget

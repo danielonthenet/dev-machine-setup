@@ -164,6 +164,40 @@ install_snap_packages() {
     done
 }
 
+# Function to install Claude Desktop (beta; Ubuntu 22.04+ and Debian 12+)
+# Not for WSL: use the Windows app, which can run sessions inside the distro.
+# Updates arrive through apt. https://code.claude.com/docs/en/desktop-linux
+install_claude_desktop() {
+    if dpkg -s claude-desktop >/dev/null 2>&1; then
+        echo "✅ Claude Desktop already installed"
+        return 0
+    fi
+    
+    echo "🤖 Installing Claude Desktop..."
+    local fingerprint="31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
+    local keyring="/usr/share/keyrings/claude-desktop-archive-keyring.asc"
+    local key_file
+    key_file=$(mktemp)
+    
+    # Trust the key only if it is exactly the one Anthropic documents
+    if ! curl -fsSL --retry 3 https://downloads.claude.ai/claude-desktop/key.asc -o "$key_file" ||
+        [[ "$(gpg --show-keys --with-colons "$key_file" 2>/dev/null | awk -F: '$1 == "pub" {p = 1} $1 == "fpr" && p {print $10; p = 0}')" != "$fingerprint" ]]; then
+        rm -f "$key_file"
+        echo "⚠️  Could not verify the Claude Desktop signing key, skipping"
+        return 1
+    fi
+    sudo install -m 0644 "$key_file" "$keyring"
+    rm -f "$key_file"
+    
+    echo "deb [arch=amd64,arm64 signed-by=$keyring] https://downloads.claude.ai/claude-desktop/apt/stable stable main" | sudo tee /etc/apt/sources.list.d/claude-desktop.list
+    if sudo apt update && sudo apt install -y claude-desktop; then
+        echo "✅ Claude Desktop installed"
+    else
+        echo "⚠️  Claude Desktop installation failed"
+        return 1
+    fi
+}
+
 # Function to install GUI packages (desktop Linux only)
 install_gui_packages() {
     echo "🖥️  Installing GUI applications..."
@@ -175,6 +209,7 @@ install_gui_packages() {
                 sudo apt install -y "$package"
             fi
         done
+        install_claude_desktop
     else
         echo "Skipping GUI packages (not in desktop environment or running in WSL)"
     fi
