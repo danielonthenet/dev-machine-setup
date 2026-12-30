@@ -134,7 +134,8 @@ $WINGET_MEDIA = @(
     "HandBrake.HandBrake",
     "OBSProject.OBSStudio",
     "DuongDieuPhap.ImageGlass",
-    "th-ch.YouTubeMusic"
+    "th-ch.YouTubeMusic",
+    "calibre.calibre"
 )
 
 # Utility applications via winget

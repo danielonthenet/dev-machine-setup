@@ -111,6 +111,7 @@ DEV_CASK_APPS=(
 COMM_CASK_APPS=(
     "slack"
     "keepassxc"
+    "calibre"
     # "zoom"
 )
 
