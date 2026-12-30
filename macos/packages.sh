@@ -97,6 +97,7 @@ ESSENTIAL_CASK_APPS=(
 # Development GUI Applications
 DEV_CASK_APPS=(
     "gcloud-cli"
+    "flutter"
     "bruno"
     "dbeaver-community"
     "github"
