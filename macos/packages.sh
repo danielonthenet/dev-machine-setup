@@ -112,8 +112,13 @@ COMM_CASK_APPS=(
     "slack"
     "keepassxc"
     "calibre"
+    "libreoffice"
     # "zoom"
 )
+
+# PDFgear is only on the Mac App Store (no Homebrew cask)
+PDFGEAR_APP_ID="6469021132"
+PDFGEAR_BUNDLE_ID="com.pdfeditor.pdfeditormac"
 
 # Optional Applications (install selectively)
 OPTIONAL_CASK_APPS=(
@@ -433,6 +438,34 @@ install_comm_apps() {
             echo "✅ $app already installed"
         fi
     done
+    install_pdfgear || true
+}
+
+# Function to install PDFgear and make it the default PDF app
+# Needs an Apple Account signed in to the App Store; mas asks for the macOS password
+install_pdfgear() {
+    local tool
+    for tool in mas duti; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            brew install "$tool" || { echo "Warning: Failed to install $tool, skipping PDFgear"; return 1; }
+        fi
+    done
+
+    if mas list | grep -qE "^[[:space:]]*${PDFGEAR_APP_ID}[[:space:]]"; then
+        echo "✅ PDFgear already installed"
+    else
+        echo "Installing PDFgear from the Mac App Store..."
+        if ! mas get "$PDFGEAR_APP_ID"; then
+            echo "Warning: Failed to install PDFgear. Sign in to the App Store app and run this again"
+            return 1
+        fi
+    fi
+
+    if duti -s "$PDFGEAR_BUNDLE_ID" com.adobe.pdf all; then
+        echo "✅ PDFgear is the default PDF app"
+    else
+        echo "Warning: Could not make PDFgear the default PDF app"
+    fi
 }
 
 # Function to install optional applications (with user prompt)

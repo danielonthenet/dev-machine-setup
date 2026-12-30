@@ -119,11 +119,13 @@ $WINGET_DEV = @(
     "Freelensapp.Freelens"
 )
 
-# Communication apps via winget
+# Communication and productivity apps via winget
 $WINGET_COMM = @(
     "SlackTechnologies.Slack",
     "Zoom.Zoom",
-    "Microsoft.Teams"
+    "Microsoft.Teams",
+    "TheDocumentFoundation.LibreOffice",
+    "PDFgear.PDFgear"
 )
 
 # Media applications via winget

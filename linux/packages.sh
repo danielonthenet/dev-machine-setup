@@ -58,6 +58,7 @@ K8S_TOOLS=(
 # GUI applications (for desktop Linux, not WSL)
 GUI_PACKAGES=(
     "keepassxc"
+    "libreoffice"
 )
 
 # NPM Global Packages
