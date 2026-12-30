@@ -26,6 +26,11 @@ export PYTHONDONTWRITEBYTECODE=1
 export PIP_REQUIRE_VIRTUALENV=true
 export KUBE_EDITOR="${EDITOR:-vim}"
 
+# Terraform: one shared provider cache instead of a ~700MB aws provider per root module.
+# Dir is created by setup_dotfiles.sh; terraform_cache_dedupe.sh collapses existing copies.
+export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+export TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true
+
 # Security
 export GPG_TTY=$(tty)
 

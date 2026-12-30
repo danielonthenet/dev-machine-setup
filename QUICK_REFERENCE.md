@@ -49,6 +49,13 @@ tfswitch             # Interactive version selection
 tfswitch 1.6.0       # Switch to specific version
 ```
 
+Providers share one cache (`TF_PLUGIN_CACHE_DIR=~/.terraform.d/plugin-cache`). To collapse
+existing per-repo provider copies into it:
+```bash
+./common/terraform_cache_dedupe.sh [root_dir]        # Dry run (default root: ~/Workspace)
+./common/terraform_cache_dedupe.sh --run [root_dir]  # Move/symlink, verified byte-identical
+```
+
 ## Project Setup
 
 Set specific language versions for a project:
@@ -160,7 +167,9 @@ dotfiles-status      # Check git status of dotfiles
 
 # Updates  
 update-system        # Update system packages
-update-version-managers # Update all version managers
+update-version-managers # Update all version managers (re-runs goenv rehash)
+./common/system_maintenance.sh clean        # Dry run: show regenerable caches + old Downloads
+./common/system_maintenance.sh clean --run  # Delete caches and Downloads files older than 30 days
 
 # Performance
 zsh-profile          # Measure shell startup time

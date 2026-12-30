@@ -291,6 +291,8 @@ update-version-managers() {
         else
             cd ~/.goenv && git pull
         fi
+        # Shims embed the Cellar path of the goenv version; regenerate after upgrade
+        goenv rehash
     fi
     
     # Update nvm

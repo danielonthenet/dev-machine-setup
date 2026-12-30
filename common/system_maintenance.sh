@@ -42,25 +42,44 @@ check_system_health() {
     fi
 }
 
-# Clean temporary files
+# Clear regenerable caches only (never Downloads, Trash, /tmp or user files).
+# Dry run unless RUN=1 (`system_maintenance.sh clean --run`).
+CACHE_DIRS=(
+    "$HOME/.npm/_cacache"
+    "$HOME/.cache/pip"
+    "$HOME/Library/Caches/pip"
+    "$HOME/Library/Caches/Yarn"
+    "$HOME/Library/Caches/go-build"
+    "$HOME/Library/Caches/Homebrew"
+    "$HOME/Library/Caches/Google/Chrome"
+    "$HOME/Library/Caches/com.apple.Safari"
+    "$HOME/Library/Caches/Firefox"
+    "$HOME/Library/Developer/Xcode/DerivedData"
+    "$HOME/.gradle/caches/build-cache-1"
+)
+
 clean_temp_files() {
-    echo "🗑️ Cleaning temporary files..."
-    
-    # Clean system temp
-    sudo rm -rf /tmp/*
-    
-    # Clean user temp
-    rm -rf ~/Library/Caches/com.apple.Safari/WebKitCache/*
-    rm -rf ~/Library/Caches/Google/Chrome/Default/Cache/*
-    rm -rf ~/Library/Caches/Firefox/Profiles/*/cache2/*
-    
-    # Clean Downloads folder of old files (older than 30 days)
-    find ~/Downloads -type f -mtime +30 -delete 2>/dev/null
-    
-    # Clean trash
-    rm -rf ~/.Trash/*
-    
-    echo "  ✅ Temporary files cleaned"
+    echo "🗑️ Cache cleanup ($([[ $RUN == 1 ]] && echo DELETING || echo "dry run, pass --run to delete"))..."
+    local dir kb total=0
+    for dir in "${CACHE_DIRS[@]}"; do
+        [[ -d "$dir" && "$dir" == "$HOME"/?* ]] || continue
+        kb=$(du -sk "$dir" 2>/dev/null | cut -f1)
+        [[ ${kb:-0} -gt 0 ]] || continue
+        total=$((total + kb))
+        printf "  %8s  %s\n" "$(du -sh "$dir" 2>/dev/null | cut -f1)" "${dir/#$HOME/~}"
+        [[ $RUN == 1 ]] && find "$dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+    done
+    awk -v k=$total -v run=$RUN 'BEGIN{printf "  ✅ %s %.1f GB\n", run ? "Freed" : "Would free", k/1048576}'
+
+    # Downloads: files not modified in 30+ days, then folders left empty.
+    # A folder holding any newer file is kept.
+    local old
+    old=$(find ~/Downloads -type f -mtime +30 -exec du -k {} + 2>/dev/null | awk '{n++; k+=$1} END{printf "%d files, %.1f GB", n, k/1048576}')
+    echo "  Downloads >30d: $old"
+    if [[ $RUN == 1 ]]; then
+        find ~/Downloads -type f -mtime +30 -delete 2>/dev/null
+        find ~/Downloads -mindepth 1 -type d -empty -delete 2>/dev/null
+    fi
 }
 
 # Update all packages
@@ -119,6 +138,7 @@ optimize_system() {
 }
 
 # Main execution
+RUN=0; [[ "$2" == "--run" ]] && RUN=1
 case "${1:-all}" in
     "health")
         check_system_health
@@ -140,9 +160,9 @@ case "${1:-all}" in
         optimize_system
         ;;
     *)
-        echo "Usage: $0 {health|clean|update|optimize|all}"
+        echo "Usage: $0 {health|clean [--run]|update|optimize|all [--run]}"
         echo "  health   - Check system health"
-        echo "  clean    - Clean temporary files"
+        echo "  clean    - Clear caches (dry run unless --run)"
         echo "  update   - Update all packages"
         echo "  optimize - Optimize system performance"
         echo "  all      - Run health check, clean, and optimize"

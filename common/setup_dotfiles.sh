@@ -577,6 +577,18 @@ setup_agent_rules() {
 }
 
 # =============================================================================
+# Terraform Plugin Cache
+# =============================================================================
+# TF_PLUGIN_CACHE_DIR itself is exported from common/shared/exports.sh; Terraform
+# errors if the directory is missing. Collapse existing per-repo copies with
+# common/terraform_cache_dedupe.sh.
+
+setup_terraform_cache() {
+    mkdir -p "$HOME/.terraform.d/plugin-cache"
+    dotfiles_log "✅ Terraform plugin cache dir ready"
+}
+
+# =============================================================================
 # Development Environment Setup
 # =============================================================================
 
@@ -712,6 +724,7 @@ install_dotfiles() {
     backup_existing_files
     create_symlinks
     setup_development_environment
+    setup_terraform_cache
     setup_claude_hooks
     setup_agent_skills
     setup_agent_rules
@@ -827,6 +840,7 @@ export -f create_symlinks
 export -f setup_development_environment
 export -f setup_agent_skills
 export -f setup_agent_rules
+export -f setup_terraform_cache
 export -f run_platform_setup
 export -f validate_dotfiles
 export -f install_dotfiles
